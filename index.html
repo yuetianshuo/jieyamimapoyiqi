@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>我用 TRAE 做了一个「解压密码查找器」｜TRAE 社区案例</title>
+<meta name="description" content="用 TRAE 做一个支持 ZIP、ZIP AES、7z、RAR 的解压密码查找器：Tkinter 界面、多进程、内置常用密码、字典与暴力枚举。">
+<style>
+  :root{
+    --bg:#f3f1e9;
+    --paper:#fffdf8;
+    --ink:#17211b;
+    --muted:#6d746d;
+    --line:#e2ded2;
+    --line-strong:#cfc9ba;
+    --green:#1e7a4b;
+    --green-bright:#2fa76c;
+    --green-deep:#123b28;
+    --amber:#a86412;
+    --blue:#245f8f;
+    --shadow:0 24px 60px -30px rgba(23,33,27,.35);
+    --radius:22px;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0;
+    background:
+      radial-gradient(900px 500px at 8% -10%, rgba(47,167,108,.10), transparent 60%),
+      radial-gradient(700px 420px at 100% 8%, rgba(36,95,143,.07), transparent 55%),
+      var(--bg);
+    color:var(--ink);
+    font-family:"Microsoft YaHei UI","PingFang SC","Noto Sans SC","Hiragino Sans GB",sans-serif;
+    font-size:16px;
+    line-height:1.78;
+    -webkit-font-smoothing:antialiased;
+  }
+  a{color:var(--green);text-decoration:none}
+  a:hover{text-decoration:underline}
+  code,pre{font-family:"Cascadia Code","Consolas","SFMono-Regular",monospace}
+  .wrap{width:min(1080px,calc(100% - 40px));margin:0 auto}
+  .article-wrap{width:min(780px,calc(100% - 40px));margin:0 auto}
+  .serif{font-family:"Noto Serif SC","Source Han Serif SC","Songti SC","SimSun",serif}
+
+  /* ---------- Hero ---------- */
+  .hero{
+    position:relative;
+    overflow:hidden;
+    background:var(--green-deep);
+    color:#f4f1e8;
+    border-bottom:1px solid rgba(255,255,255,.08);
+  }
+  .hero::before{
+    content:"";
+    position:absolute;inset:0;
+    background:
+      radial-gradient(700px 400px at 18% 0%, rgba(47,167,108,.35), transparent 65%),
+      radial-gradient(600px 380px at 92% 20%, rgba(70,130,110,.22), transparent 60%),
+      repeating-linear-gradient(90deg, rgba(255,255,255,.035) 0 1px, transparent 1px 72px);
+    pointer-events:none;
+  }
+  .hero::after{
+    content:"";
+    position:absolute;width:520px;height:520px;right:-220px;bottom:-300px;
+    border:1px solid rgba(255,255,255,.10);border-radius:50%;
+    box-shadow:0 0 0 60px rgba(255,255,255,.025),0 0 0 120px rgba(255,255,255,.018);
+    pointer-events:none;
+  }
+  .nav{
+    position:relative;z-index:2;
+    display:flex;align-items:center;justify-content:space-between;gap:24px;
+    padding:24px 0 8px;
+    font-size:13px;letter-spacing:.06em;color:rgba(244,241,232,.72);
+  }
+  .brand{display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:.12em}
+  .brand .dot{
+    width:9px;height:9px;border-radius:50%;background:var(--green-bright);
+    box-shadow:0 0 0 5px rgba(47,167,108,.16);
+  }
+  .nav-meta{font-variant-numeric:tabular-nums}
+  .hero-grid{
+    position:relative;z-index:2;
+    display:grid;grid-template-columns:minmax(0,1.15fr) minmax(320px,.85fr);
+    gap:48px;align-items:center;
+    padding:64px 0 78px;
+  }
+  .eyebrow{
+    display:inline-flex;align-items:center;gap:10px;
+    font-size:12px;letter-spacing:.20em;text-transform:uppercase;
+    color:#a8dbc0;font-weight:700;
+  }
+  .eyebrow::before{content:"";width:28px;height:1px;background:#a8dbc0;display:inline-block}
+  h1{
+    margin:18px 0 20px;
+    font-family:"Noto Serif SC","Source Han Serif SC","Songti SC","SimSun",serif;
+    font-size:clamp(34px,4.4vw,58px);
+    line-height:1.22;letter-spacing:-.02em;font-weight:800;
+  }
+  h1 .line1{display:inline-block;white-space:nowrap}
+  h1 em{font-style:normal;color:#8fe1b1;position:relative;white-space:nowrap}
+  h1 em::after{
+    content:"";position:absolute;left:0;right:0;bottom:4px;height:10px;
+    background:rgba(47,167,108,.28);border-radius:4px;z-index:-1;
+  }
+  .lede{
+    margin:0 0 28px;max-width:600px;
+    font-size:17px;line-height:1.9;color:rgba(244,241,232,.80);
+  }
+  .hero-actions{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+  .btn{
+    display:inline-flex;align-items:center;justify-content:center;gap:9px;
+    min-height:48px;padding:0 22px;border-radius:999px;
+    font-weight:700;font-size:14.5px;letter-spacing:.01em;
+    border:1px solid transparent;cursor:pointer;
+    transition:transform .18s ease, box-shadow .18s ease, background .18s ease;
+  }
+  .btn:hover{text-decoration:none;transform:translateY(-2px)}
+  .btn-primary{background:#8fe1b1;color:#0f2a1c;box-shadow:0 12px 30px -12px rgba(143,225,177,.55)}
+  .btn-primary:hover{background:#a8ebc4}
+  .btn-ghost{background:transparent;color:#f4f1e8;border-color:rgba(255,255,255,.26)}
+  .btn-ghost:hover{background:rgba(255,255,255,.08)}
+  .btn-dark{background:var(--green-deep);color:#fff}
+  .btn-dark:hover{background:#1b5137}
+  .btn-outline{background:#fff;color:var(--green-deep);border-color:var(--line-strong)}
+  .hero-specs{
+    display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:24px;
+    font-size:12.5px;color:rgba(244,241,232,.56);
+  }
+  .hero-specs span{display:inline-flex;align-items:center;gap:6px}
+  .hero-specs span::before{content:"";width:4px;height:4px;border-radius:50%;background:rgba(143,225,177,.8)}
+
+  /* ---------- Hero result card ---------- */
+  .result-window{
+    position:relative;
+    background:#fbfaf6;
+    color:var(--ink);
+    border-radius:18px;
+    box-shadow:0 30px 80px -28px rgba(0,0,0,.55),0 0 0 1px rgba(255,255,255,.12);
+    transform:rotate(1.4deg);
+    overflow:hidden;
+  }
+  .result-window::before{
+    content:"";position:absolute;inset:-24px;z-index:-1;
+    background:linear-gradient(135deg, rgba(143,225,177,.18), transparent 55%);
+    border-radius:28px;
+  }
+  .win-bar{
+    display:flex;align-items:center;gap:8px;
+    padding:12px 16px;background:#ece9df;border-bottom:1px solid #dfdbcf;
+    font-size:11.5px;color:#6f756e;
+  }
+  .traffic{display:flex;gap:6px}
+  .traffic i{width:9px;height:9px;border-radius:50%;background:#cfc9ba;display:block}
+  .traffic i:first-child{background:#e08b7f}
+  .traffic i:nth-child(2){background:#dfbf72}
+  .traffic i:nth-child(3){background:#8bbf94}
+  .win-bar b{margin-left:4px;font-weight:600;color:#4d554e}
+  .win-body{padding:18px 20px 20px}
+  .row{
+    display:flex;align-items:baseline;justify-content:space-between;gap:16px;
+    padding:9px 0;border-bottom:1px dashed #e4e0d5;font-size:13px;
+  }
+  .row:last-child{border-bottom:0}
+  .row span{color:#757b74}
+  .row b{font-variant-numeric:tabular-nums;font-weight:700}
+  .row.success b{color:var(--green)}
+  .row.success{background:linear-gradient(90deg, rgba(47,167,108,.10), transparent);margin:0 -20px;padding:12px 20px;border-bottom:0}
+  .progress{
+    height:8px;border-radius:999px;background:#e6e2d7;overflow:hidden;margin:14px 0 4px;
+  }
+  .progress i{
+    display:block;height:100%;width:100%;border-radius:999px;
+    background:linear-gradient(90deg,#1e7a4b,#54c98a);
+    animation:fill 1.6s ease-out both;
+  }
+  @keyframes fill{from{width:8%}to{width:100%}}
+  .win-foot{display:flex;justify-content:space-between;font-size:11.5px;color:#858b83;margin-top:8px}
+  .win-foot .ok{color:var(--green);font-weight:700}
+
+  /* ---------- Article ---------- */
+  main{padding:72px 0 40px}
+  .article-wrap > *{max-width:100%}
+  .section{margin:0 0 64px}
+  .section-label{
+    display:flex;align-items:center;gap:12px;
+    font-size:12px;letter-spacing:.18em;text-transform:uppercase;
+    color:var(--green);font-weight:800;margin-bottom:14px;
+  }
+  .section-label::after{content:"";height:1px;flex:1;background:var(--line)}
+  h2{
+    margin:0 0 18px;
+    font-family:"Noto Serif SC","Source Han Serif SC","Songti SC","SimSun",serif;
+    font-size:clamp(26px,3.4vw,36px);line-height:1.35;letter-spacing:-.01em;
+  }
+  h3{margin:28px 0 10px;font-size:19px;line-height:1.5}
+  p{margin:0 0 18px;color:#333b35}
+  .muted{color:var(--muted)}
+  .lead{font-size:18px;line-height:1.95;color:#2e3831}
+  .callout{
+    margin:26px 0;padding:20px 22px;border-radius:16px;
+    background:#f7f4ea;border:1px solid var(--line);
+    color:#4a534b;font-size:14.5px;
+  }
+  .callout strong{color:var(--ink)}
+  .callout.warn{background:#fdf6e8;border-color:#eadcc0}
+  .callout.green{background:#eef8f1;border-color:#cfe8d7}
+
+  figure{margin:30px 0;max-width:100%}
+  .shot{
+    background:#fff;border:1px solid var(--line);border-radius:18px;overflow:hidden;
+    box-shadow:var(--shadow);
+  }
+  .shot-bar{
+    display:flex;align-items:center;gap:7px;padding:11px 14px;
+    background:#f4f1e8;border-bottom:1px solid var(--line);
+  }
+  .shot-bar i{width:8px;height:8px;border-radius:50%;background:#d3cdbf;display:block}
+  .shot-bar i:first-child{background:#daa49b}
+  .shot-bar span{margin-left:6px;font-size:11px;color:#8a8f87}
+  .shot img{display:block;width:100%;height:auto}
+  figcaption{margin-top:10px;font-size:12.5px;color:var(--muted);text-align:center}
+
+  .metrics{
+    display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:24px 0 8px;
+  }
+  .metric{
+    background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:18px 16px;
+  }
+  .metric b{display:block;font-size:28px;line-height:1.2;color:var(--green);font-variant-numeric:tabular-nums}
+  .metric span{display:block;margin-top:4px;font-size:12.5px;color:var(--muted)}
+
+  .table-wrap{overflow-x:auto;margin:22px 0;border:1px solid var(--line);border-radius:16px;background:var(--paper)}
+  table{width:100%;border-collapse:collapse;min-width:560px;font-size:14px}
+  th,td{padding:14px 16px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
+  th{background:#f7f4ea;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#697069}
+  tr:last-child td{border-bottom:0}
+  td:first-child{font-weight:700;white-space:nowrap}
+
+  .list-clean{list-style:none;padding:0;margin:18px 0}
+  .list-clean li{position:relative;padding:0 0 0 26px;margin:0 0 14px;color:#333b35}
+  .list-clean li::before{
+    content:"";position:absolute;left:2px;top:.62em;width:8px;height:8px;border-radius:50%;
+    background:var(--green-bright);box-shadow:0 0 0 4px rgba(47,167,108,.12);
+  }
+  .list-clean strong{color:var(--ink)}
+
+  pre{
+    margin:22px 0;padding:20px 22px;border-radius:16px;overflow:auto;
+    background:#132018;color:#dcefe2;font-size:13px;line-height:1.75;
+    box-shadow:inset 0 0 0 1px rgba(255,255,255,.06);
+  }
+  pre .c{color:#8fb89d}
+  code.inline{
+    background:#eee9dc;color:#3b493f;padding:2px 6px;border-radius:6px;font-size:.9em;
+  }
+
+  .flow{
+    display:grid;grid-template-columns:1fr 44px 1fr;gap:0;align-items:center;
+    margin:28px 0;padding:22px;border:1px solid var(--line);border-radius:20px;background:var(--paper);
+  }
+  .flow-box{
+    border:1px solid var(--line-strong);border-radius:14px;padding:16px 16px;background:#fbf9f2;
+    font-size:13.5px;line-height:1.7;
+  }
+  .flow-box b{display:block;font-size:14px;margin-bottom:3px}
+  .flow-box small{color:var(--muted);font-size:12px}
+  .flow-arrow{text-align:center;color:var(--green);font-size:18px;font-weight:700}
+  .flow-stack{display:grid;gap:10px}
+  .flow-stack .flow-box{padding:12px 14px}
+  .flow-bottom{grid-column:1 / -1;margin-top:14px}
+
+  .steps{counter-reset:step;display:grid;gap:14px;margin:24px 0}
+  .step{
+    counter-increment:step;position:relative;padding:18px 20px 18px 62px;
+    background:var(--paper);border:1px solid var(--line);border-radius:16px;
+  }
+  .step::before{
+    content:counter(step,decimal-leading-zero);
+    position:absolute;left:18px;top:17px;
+    font-family:"Cascadia Code",Consolas,monospace;font-size:12px;font-weight:700;
+    color:var(--green);background:#e7f4ec;border-radius:8px;padding:4px 7px;
+  }
+  .step b{display:block;margin-bottom:3px}
+  .step span{color:var(--muted);font-size:13.5px}
+
+  /* ---------- Download ---------- */
+  .download-section{
+    margin:72px 0 56px;padding:0;
+  }
+  .download-card{
+    position:relative;overflow:hidden;
+    display:grid;grid-template-columns:minmax(0,1fr) auto;gap:24px;align-items:center;
+    padding:30px 32px;border-radius:24px;
+    background:linear-gradient(135deg,#123b28,#1b5137 60%,#1e6542);
+    color:#f4f1e8;box-shadow:var(--shadow);
+  }
+  .download-card > div:first-child{min-width:0}
+  .download-card::after{
+    content:"";position:absolute;right:-60px;top:-90px;width:260px;height:260px;border-radius:50%;
+    border:1px solid rgba(255,255,255,.14);box-shadow:0 0 0 40px rgba(255,255,255,.035);
+  }
+  .download-card .dl-kicker{font-size:11.5px;letter-spacing:.18em;text-transform:uppercase;color:#9fd8b5;font-weight:800}
+  .download-card h3{margin:8px 0 8px;font-size:25px;font-family:"Noto Serif SC","Songti SC",serif;color:#fff}
+  .download-card p{margin:0;color:rgba(244,241,232,.68);font-size:13.5px}
+  .download-actions{display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end}
+  .download-actions .btn{white-space:nowrap}
+  .dl-note{
+    display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:14px;
+    font-size:11.5px;color:rgba(244,241,232,.50);
+  }
+
+  .usage{
+    display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:24px 0;
+  }
+  .usage-item{
+    background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:18px 18px;
+  }
+  .usage-item b{display:block;margin-bottom:4px}
+  .usage-item span{font-size:13.5px;color:var(--muted)}
+
+  footer{
+    border-top:1px solid var(--line);padding:34px 0 48px;
+    color:var(--muted);font-size:12.5px;
+  }
+  .footer-inner{display:flex;justify-content:space-between;gap:24px;flex-wrap:wrap}
+  .tags{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+  .tag{
+    font-size:11.5px;padding:5px 10px;border-radius:999px;
+    background:#e9e4d7;color:#5f665f;
+  }
+
+  @media (max-width:900px){
+    .hero-grid{grid-template-columns:1fr;gap:36px;padding:46px 0 60px}
+    .result-window{max-width:460px;transform:none}
+  }
+  @media (max-width:680px){
+    .wrap,.article-wrap{width:min(100% - 28px,780px)}
+    .nav{padding-top:18px}
+    .nav-meta{display:none}
+    h1{font-size:clamp(34px,10vw,48px)}
+    .lede{font-size:15.5px}
+    main{padding-top:50px}
+    .section{margin-bottom:48px}
+    .metrics{grid-template-columns:1fr}
+    h1{font-size:clamp(30px,8.6vw,42px)}
+    h1 .line1{white-space:nowrap}
+    .flow{grid-template-columns:1fr;gap:10px;padding:16px}
+    .flow-arrow{transform:rotate(90deg);font-size:16px}
+    .download-card{grid-template-columns:1fr;padding:24px 22px}
+    .download-actions{justify-content:flex-start}
+    .usage{grid-template-columns:1fr}
+    .btn{width:100%}
+    .hero-actions .btn{width:auto;flex:1 1 auto}
+  }
+  @media (prefers-reduced-motion:reduce){
+    *{animation:none!important;transition:none!important}
+  }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap">
+    <nav class="nav">
+      <div class="brand"><span class="dot"></span>TRAE 社区 · 用户案例</div>
+      <div class="nav-meta">2026.12 / 桌面效率工具</div>
+    </nav>
+
+    <div class="hero-grid">
+      <div class="hero-copy">
+        <div class="eyebrow">Python · Tkinter · PyInstaller</div>
+        <h1><span class="line1">我用 TRAE 做了一个</span><br><em>解压密码查找器</em></h1>
+        <p class="lede">
+          微信收到的加密压缩包，忘了密码？<br>
+          从“内置常用密码”到“字典 + 暴力枚举”，把试密码这件苦差事交给多进程。
+        </p>
+        <div class="hero-actions">
+          <a class="btn btn-primary" href="https://github.com/yuetianshuo/jieyamimapoyiqi/releases/latest/download/ArchivePasswordFinder-v1.0.zip" download>下载工具（ZIP）</a>
+          <a class="btn btn-ghost" href="https://github.com/yuetianshuo/jieyamimapoyiqi/releases/latest/download/ArchivePasswordFinder.exe" download>直接下载 exe</a>
+        </div>
+        <div class="hero-specs">
+          <span>Windows 10 / 11</span>
+          <span>约 11 MB</span>
+          <span>纯本地运行</span>
+          <span>ZIP / AES / 7z / RAR</span>
+        </div>
+      </div>
+
+      <div class="hero-visual" aria-hidden="true">
+        <div class="result-window">
+          <div class="win-bar">
+            <div class="traffic"><i></i><i></i><i></i></div>
+            <b>压缩包密码查找器</b>
+          </div>
+          <div class="win-body">
+            <div class="row"><span>破解引擎</span><b>pyzipper（AES ZIP）</b></div>
+            <div class="row"><span>并行进程</span><b>20</b></div>
+            <div class="row"><span>当前阶段</span><b>内置常用密码</b></div>
+            <div class="row"><span>候选数量</span><b>510</b></div>
+            <div class="progress"><i></i></div>
+            <div class="win-foot"><span>已完成 100%</span><span class="ok">找到密码</span></div>
+            <div class="row success" style="margin-top:10px"><span>找到密码</span><b>1****</b></div>
+            <div class="row"><span>总用时</span><b>00:00</b></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main>
+  <article class="article-wrap">
+
+    <section class="section">
+      <div class="section-label">缘起</div>
+      <h2>一个“就那几个常用密码”的压缩包</h2>
+      <p class="lead">
+        别人发来一个压缩包，双击却提示输入密码。对方说“就那几个常用密码”，你从 <code class="inline">123456</code> 试到生日，还是不对。
+      </p>
+      <p>
+        前几天我就被一个微信压缩包卡住了。于是干脆用 TRAE 做了一个小工具——
+        <strong>解压密码查找器</strong>。它不是一个“万能破解器”，而是一个把“试密码”自动化的本地小工具：
+        支持 ZIP、ZIP AES、7z、RAR，能先用内置常用密码和文件名变体快速碰运气，再用字典或暴力枚举继续找。
+      </p>
+      <div class="callout green">
+        <strong>一句话总结：</strong>能快速命中的，交给内置字典；命中不了的，再交给多进程慢慢跑。
+        所有处理都在本机完成，不上传压缩包。
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="section-label">成品</div>
+      <h2>界面不花哨，但每个选项都用得上</h2>
+      <figure>
+        <div class="shot">
+          <div class="shot-bar"><i></i><i></i><i></i><span>压缩包密码查找器 · 主界面</span></div>
+          <img src="assets/ui-empty.png" alt="解压密码查找器主界面：目标压缩包、字典、破解选项、日志与状态栏">
+        </div>
+        <figcaption>目标压缩包、字典、内置常用密码、暴力枚举、字符集、长度范围、并行进程、7-Zip 路径，一屏放得下。</figcaption>
+      </figure>
+      <ul class="list-clean">
+        <li><strong>三种找回方式：</strong>内置常用密码与文件名变体、自定义字典、暴力枚举。</li>
+        <li><strong>多进程并行：</strong>并行进程数 1–64 可调，ZIP 内置引擎跑得最快。</li>
+        <li><strong>实时反馈：</strong>进度条 + 彩色日志，找到密码会直接标绿。</li>
+        <li><strong>随时停止：</strong>点“停止”会把进程池一起结束，不留下后台进程。</li>
+        <li><strong>纯本地：</strong>不联网、不上传，压缩包和密码都留在自己电脑里。</li>
+      </ul>
+    </section>
+
+    <section class="section">
+      <div class="section-label">实测</div>
+      <h2>510 个候选，00:00 命中</h2>
+      <p>
+        我拿那个微信收到的 AES 加密 ZIP 试了一下：勾选“先尝试内置常用密码与文件名变体”，并行进程设为 20，点开始。
+        510 个候选还没跑完，日志里就出现了结果：
+      </p>
+      <div class="metrics">
+        <div class="metric"><b>510</b><span>本轮候选密码数量</span></div>
+        <div class="metric"><b>00:00</b><span>从开始到命中</span></div>
+        <div class="metric"><b>20</b><span>并行进程数</span></div>
+      </div>
+      <figure>
+        <div class="shot">
+          <div class="shot-bar"><i></i><i></i><i></i><span>运行日志 · 密码与路径已打码</span></div>
+          <img src="assets/run-result.png" alt="运行日志显示并行进程 20、内置常用密码 510 个候选、找到密码、总用时 00:00">
+        </div>
+        <figcaption>真实运行截图：密码本身就在常用密码库里，所以几乎瞬间命中。复杂密码会进入字典或暴力枚举阶段。</figcaption>
+      </figure>
+      <div class="callout warn">
+        <strong>别误会：</strong>这次是运气好，密码本身就在常用密码库里。如果密码更长、字符集更复杂，耗时会长很多；
+        工具能做的是把“手动一个个试”变成“自动、并行、可停止地试”。
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="section-label">方式</div>
+      <h2>三条路，按成本从低到高</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>方式</th><th>适合场景</th><th>说明</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>内置常用密码</td>
+              <td>先碰运气</td>
+              <td>内置数百个常见密码、年份组合，以及压缩包文件名的各种变体。</td>
+            </tr>
+            <tr>
+              <td>自定义字典</td>
+              <td>已知密码范围</td>
+              <td>每行一个密码，自动识别 UTF-8 / GB18030（兼容 GBK）编码，中文密码也能试。</td>
+            </tr>
+            <tr>
+              <td>暴力枚举</td>
+              <td>短密码</td>
+              <td>纯数字、大小写字母、字母数字、自定义字符集，支持 1–12 位；超过 200 万组合会先确认。</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p>
+        后端也做了区分：<strong>ZIP（ZipCrypto）</strong> 用内置引擎，多进程直接跑；
+        <strong>ZIP AES</strong> 使用 <code class="inline">pyzipper</code>；
+        <strong>RAR / 7z</strong> 调用本机 7-Zip——所以处理这两种格式前，需要先安装 7-Zip，或在界面里指定 <code class="inline">7z.exe</code> 路径。
+      </p>
+    </section>
+
+    <section class="section">
+      <div class="section-label">实现</div>
+      <h2>一个 exe，同时是 GUI 和引擎</h2>
+      <p>
+        整个工具只有一个 exe。双击时它是 GUI；GUI 需要执行密码查找时，会用 <code class="inline">--engine</code> 参数重新启动自己，
+        把命令行输出通过管道读回来。这样既不用额外带一个命令行程序，也不会弹出黑框。
+      </p>
+
+      <div class="flow">
+        <div class="flow-box">
+          <b>Tkinter GUI</b>
+          <small>选择压缩包 / 字典 / 参数，显示进度与日志</small>
+        </div>
+        <div class="flow-arrow">→</div>
+        <div class="flow-box">
+          <b>subprocess 启动自身 --engine</b>
+          <small>stdout 管道回传，后台线程读取</small>
+        </div>
+        <div class="flow-stack flow-bottom">
+          <div class="flow-box"><b>ZIP ZipCrypto</b><small>内置引擎：12 字节头校验 → deflate 前缀 → CRC</small></div>
+          <div class="flow-box"><b>ZIP AES</b><small>pyzipper 逐候选测试</small></div>
+          <div class="flow-box"><b>7z / RAR</b><small>调用本机 7-Zip，每块 2 个候选，减少进程启动开销</small></div>
+        </div>
+      </div>
+
+      <p>核心分支大概是这样：</p>
+<pre><code><span class="c"># 双击：进入 GUI；带 --engine：进入密码引擎</span>
+if len(sys.argv) &gt; 1 and sys.argv[1] == "--engine":
+    del sys.argv[1]
+    import archive_password_finder as engine
+    return engine.main(sys.argv[1:])</code></pre>
+
+      <p>
+        GUI 里用 <code class="inline">subprocess.Popen</code> + 后台线程 + <code class="inline">queue</code> 读取输出，
+        进度条靠正则解析“阶段：已完成/总数（百分比）”。点“停止”时用 <code class="inline">taskkill /F /T</code>，把进程池一起结束。
+      </p>
+    </section>
+
+    <section class="section">
+      <div class="section-label">优化</div>
+      <h2>为了更快，我盯了这几个细节</h2>
+      <ul class="list-clean">
+        <li><strong>先校验 12 字节加密头，再验证 deflate 前缀，最后才完整解压校验 CRC。</strong>大部分错误密码在第一关就被排除，不用每个候选都走一遍完整解压。</li>
+        <li><strong>多进程分块。</strong>ZIP 每块 400 个候选；7z 每块 2 个，因为每次都要启动一次 7-Zip 进程。</li>
+        <li><strong>中文密码编码。</strong><code class="inline">auto</code> 模式同时尝试 UTF-8 和 GB18030，避免密码明明对了却提示错误。</li>
+        <li><strong>暴力枚举保护。</strong>组合数超过 200 万时先弹窗确认，避免一不留神跑太久。</li>
+        <li><strong>找到就停。</strong>命中后立即终止进程池，不继续空跑。</li>
+      </ul>
+      <p class="muted">
+        这些优化不是一开始就有的。第一版只是“能跑”，后来在 TRAE 里一轮轮改：先解决 GUI 卡死，再解决中文乱码，
+        再解决停止不彻底，最后才把 ZipCrypto 的校验路径压到最短。
+      </p>
+    </section>
+
+    <section class="section">
+      <div class="section-label">过程</div>
+      <h2>用 TRAE 做这个小工具，我的四步</h2>
+      <div class="steps">
+        <div class="step"><b>先写命令行密码引擎</b><span>支持 ZIP / ZIP AES / 7z / RAR，把“探测格式、选后端、多进程跑候选”跑通。</span></div>
+        <div class="step"><b>再套一个 Tkinter 界面</b><span>能选文件、设参数、看日志；GUI 与引擎通过 stdout 管道通信。</span></div>
+        <div class="step"><b>打包成一个 exe</b><span>PyInstaller 单文件 + windowed；用 --engine 分支让同一个 exe 兼顾 GUI 和引擎。</span></div>
+        <div class="step"><b>最后磨性能和体验</b><span>进度条、停止、编码、误报过滤、候选数量保护，一项项补齐。</span></div>
+      </div>
+
+      <h3>可复用的提示词（示例）</h3>
+<pre><code>做一个 Windows 桌面小工具，Python + Tkinter：
+- 选择 zip/rar/7z 压缩包，先尝试内置常用密码和文件名变体；
+- 支持自定义字典和暴力枚举（数字/字母/自定义字符集，1-12 位）；
+- 多进程并行，实时进度条和日志，能随时停止；
+- 打包成单个 exe，GUI 不弹黑框。
+要求：所有处理都在本地完成，不上传文件。</code></pre>
+
+      <p>
+        我觉得 TRAE 最有价值的地方，不是一次生成多少代码，而是它能把“我有个想法”快速推到“我能点开用”。
+        中间那些繁琐的 subprocess、线程、打包、编码问题，都可以在对话里一点点磨掉。
+      </p>
+    </section>
+
+    <section class="download-section" id="download">
+      <div class="download-card">
+        <div>
+          <div class="dl-kicker">Download · v1.0</div>
+          <h3>下载「解压密码查找器」</h3>
+          <p>Windows 10 / 11 · 约 11 MB · 解压即用 · 纯本地运行</p>
+          <div class="dl-note">
+            <span>含 exe + 使用说明</span>
+            <span>RAR / 7z 需安装 7-Zip</span>
+            <span>仅限找回自己的压缩包</span>
+          </div>
+        </div>
+        <div class="download-actions">
+          <a class="btn btn-primary" href="https://github.com/yuetianshuo/jieyamimapoyiqi/releases/latest/download/ArchivePasswordFinder-v1.0.zip" download>下载 ZIP 包</a>
+          <a class="btn btn-ghost" href="https://github.com/yuetianshuo/jieyamimapoyiqi/releases/latest/download/ArchivePasswordFinder.exe" download>直接下载 exe</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="section-label">使用</div>
+      <h2>下载之后，三步开始</h2>
+      <div class="usage">
+        <div class="usage-item"><b>01 · 选择压缩包</b><span>ZIP 直接选；RAR / 7z 需要先装 7-Zip，界面里可指定 7z.exe。</span></div>
+        <div class="usage-item"><b>02 · 选一种方式</b><span>先勾内置常用密码；不中再换字典或暴力枚举。</span></div>
+        <div class="usage-item"><b>03 · 点开始</b><span>看日志出现 <code class="inline">[+] 找到密码：xxxx</code> 即成功。</span></div>
+        <div class="usage-item"><b>提示</b><span>PyInstaller 单文件 exe 可能被杀毒软件误报；介意可先在虚拟机或沙箱中运行。</span></div>
+      </div>
+
+      <div class="callout">
+        <strong>合规提醒：</strong>这个工具只适合用来找回<strong>自己拥有或有权访问</strong>的压缩包密码。
+        请不要用它去破解别人的文件，不要用于任何非法用途。工具全程本地运行，不会上传你的文件或密码。
+      </div>
+    </section>
+
+    <section class="section" style="margin-bottom:24px">
+      <div class="section-label">最后</div>
+      <h2>把“想法”推到“能点开用”</h2>
+      <p>
+        如果你也有类似的小需求，欢迎在评论区聊聊。下一步我可能会加：密码本导入、断点续跑、更多格式支持。
+        也想听听大家的建议。
+      </p>
+      <div class="tags">
+        <span class="tag">#TRAE</span>
+        <span class="tag">#Python</span>
+        <span class="tag">#桌面工具</span>
+        <span class="tag">#效率工具</span>
+      </div>
+    </section>
+
+  </article>
+</main>
+
+<footer>
+  <div class="wrap footer-inner">
+    <div>TRAE 社区案例 · <a href="https://github.com/yuetianshuo/jieyamimapoyiqi" style="color:inherit;text-decoration:underline">GitHub 仓库</a></div>
+    <div>找回自己的密码，不碰别人的文件。</div>
+  </div>
+</footer>
+
+</body>
+</html>
